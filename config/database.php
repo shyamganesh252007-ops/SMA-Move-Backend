@@ -46,8 +46,12 @@ class Database
         $port = (int)env('DB_PORT', 3306);
         $dbname = (string)env('DB_NAME', 'sma_move');
         $user = (string)env('DB_USER', 'sma_app_user');
-        $pass = (string)env('DB_PASS', 'SmaMoveLocal#2026!AppSecure');
+        $pass = (string)env('DB_PASS', '');
         $charset = (string)env('DB_CHARSET', 'utf8mb4');
+
+        if (trim($pass) === '') {
+            throw new RuntimeException("Database security failure: DB_PASS is required and cannot be empty.");
+        }
 
         $dsn = "mysql:host={$host};port={$port};dbname={$dbname};charset={$charset}";
 

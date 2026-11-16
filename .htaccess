@@ -29,6 +29,6 @@ Options -Indexes
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-    # Block direct access to internal backend directories
-    RewriteRule ^(config|database|docs|logs|middleware|models|services|tests|utils)(/.*)?$ - [F,L]
+    # Block direct access to internal backend directories (case-insensitive)
+    RewriteRule ^(config|database|docs|logs|middleware|models|services|tests|utils)(/.*)?$ - [NC,F,L]
 </IfModule>
