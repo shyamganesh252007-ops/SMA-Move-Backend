@@ -56,6 +56,10 @@ if ($user['role'] === 'caregiver') {
         Response::forbidden('Access denied. Permission can_view_care_plan is not granted.');
     }
 
+    if (!Consent::isGranted($requestedPatientId, Consent::TYPE_CAREGIVER)) {
+        Response::forbidden('Access denied. Patient has paused or revoked caregiver information sharing consent.');
+    }
+
     $patientUserId = $requestedPatientId;
 } elseif ($user['role'] === 'professional') {
     $requestedPatientId = isset($_GET['patient_id']) ? (int)$_GET['patient_id'] : 0;

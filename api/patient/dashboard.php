@@ -22,6 +22,7 @@ require_once dirname(dirname(__DIR__)) . '/middleware/auth_middleware.php';
 require_once dirname(dirname(__DIR__)) . '/services/PatientService.php';
 require_once dirname(dirname(__DIR__)) . '/services/CaregiverService.php';
 require_once dirname(dirname(__DIR__)) . '/models/CaregiverRelationship.php';
+require_once dirname(dirname(__DIR__)) . '/models/Consent.php';
 require_once dirname(dirname(__DIR__)) . '/utils/response.php';
 
 use SmaMove\Middleware\CorsMiddleware;
@@ -29,6 +30,7 @@ use SmaMove\Middleware\AuthMiddleware;
 use SmaMove\Services\PatientService;
 use SmaMove\Services\CaregiverService;
 use SmaMove\Models\CaregiverRelationship;
+use SmaMove\Models\Consent;
 use SmaMove\Utils\Response;
 
 CorsMiddleware::handle();
@@ -54,6 +56,10 @@ if ($user['role'] === 'caregiver') {
 
     if (empty($rel['can_receive_summaries'])) {
         Response::forbidden('Access denied. Permission can_receive_summaries is not granted.');
+    }
+
+    if (!Consent::isGranted($requestedPatientId, Consent::TYPE_CAREGIVER)) {
+        Response::forbidden('Access denied. Patient caregiver sharing consent is not active.');
     }
 
     $patientUserId = $requestedPatientId;

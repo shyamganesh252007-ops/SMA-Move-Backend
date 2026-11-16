@@ -38,23 +38,12 @@ $input = RequestValidator::validate([
     'comfort_level' => ['required', 'string', 'max:50']
 ]);
 
-$patientUserId = (int)$user['id'];
-
-if ($user['role'] === 'caregiver') {
-    $requestedPatientId = isset($input['patient_id']) ? (int)$input['patient_id'] : 0;
-    if ($requestedPatientId <= 0) {
-        Response::badRequest('patient_id is required when submitting a journal check-in as a caregiver.');
-    }
-
-    $rel = CaregiverRelationship::findByPatientAndCaregiver($requestedPatientId, $user['id']);
-    if (!$rel || $rel['access_status'] !== 'approved' || empty($rel['can_edit_assistance'])) {
-        Response::forbidden('Access denied. Permission can_edit_assistance is required to submit notes on behalf of patient.');
-    }
-
-    $patientUserId = $requestedPatientId;
-} elseif ($user['role'] !== 'patient') {
-    Response::forbidden('Only patients and authorized caregivers can submit wellbeing check-ins.');
+// Caregiver assistance check-ins deferred pending Phase 8.2 schema update
+if ($user['role'] !== 'patient') {
+    Response::forbidden('Wellbeing check-ins must be self-reported by the patient. Caregiver assistance logging is deferred pending dedicated data model update.');
 }
+
+$patientUserId = (int)$user['id'];
 
 try {
     $entryId = WellbeingJournal::create($patientUserId, $input);

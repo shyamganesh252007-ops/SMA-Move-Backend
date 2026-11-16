@@ -12,16 +12,20 @@ declare(strict_types=1);
 require_once dirname(dirname(__DIR__)) . '/config/config.php';
 require_once dirname(dirname(__DIR__)) . '/middleware/cors.php';
 require_once dirname(dirname(__DIR__)) . '/middleware/auth_middleware.php';
+require_once dirname(dirname(__DIR__)) . '/middleware/rate_limiter.php';
 require_once dirname(dirname(__DIR__)) . '/middleware/request_validation.php';
 require_once dirname(dirname(__DIR__)) . '/models/CareTask.php';
 require_once dirname(dirname(__DIR__)) . '/models/CaregiverRelationship.php';
+require_once dirname(dirname(__DIR__)) . '/models/AuditLog.php';
 require_once dirname(dirname(__DIR__)) . '/utils/response.php';
 
 use SmaMove\Middleware\CorsMiddleware;
 use SmaMove\Middleware\AuthMiddleware;
+use SmaMove\Middleware\RateLimiter;
 use SmaMove\Middleware\RequestValidator;
 use SmaMove\Models\CareTask;
 use SmaMove\Models\CaregiverRelationship;
+use SmaMove\Models\AuditLog;
 use SmaMove\Utils\Response;
 
 CorsMiddleware::handle();
@@ -62,6 +66,8 @@ if ($user['role'] === 'caregiver') {
     }
 
     $patientUserId = $requestedPatientId;
+    $prefix = "[Assisted completion by Caregiver #{$user['id']}]";
+    $notes = $notes !== null && $notes !== '' ? ($prefix . ' ' . $notes) : $prefix;
 } elseif ($user['role'] !== 'patient') {
     Response::forbidden('Only patients and authorized caregivers with edit permissions can complete tasks.');
 }
@@ -79,13 +85,33 @@ try {
         Response::serverError('Unable to update task completion status.');
     }
 
-    $updatedTask = CareTask::findById($taskId, $patientUserId, $date);
-    $summary = CareTask::getSummaryForDate($patientUserId, $date);
+    if ($user['role'] === 'caregiver') {
+        AuditLog::record(
+            (int)$user['id'],
+            'patient_care_task',
+            $taskId,
+            $isCompleted ? 'caregiver_complete_task' : 'caregiver_incomplete_task',
+            json_encode(['patient_user_id' => $patientUserId, 'date' => $date]),
+            RateLimiter::getClientIp()
+        );
+    }
 
-    Response::success([
-        'task' => $updatedTask,
-        'summary' => $summary
-    ], $isCompleted ? 'Care task marked completed.' : 'Care task marked incomplete.');
+    $updatedTask = CareTask::findById($taskId, $patientUserId, $date);
+
+    $responsePayload = [
+        'task_id' => (int)$taskId,
+        'is_completed' => (bool)$isCompleted,
+        'completed_date' => (string)$date,
+        'completed_at' => $updatedTask['completed_at'] ?? date('Y-m-d H:i:s'),
+        'notice' => $user['role'] === 'caregiver' ? 'Assistance task status recorded.' : null
+    ];
+
+    if ($user['role'] === 'patient') {
+        $responsePayload['task'] = $updatedTask;
+        $responsePayload['summary'] = CareTask::getSummaryForDate($patientUserId, $date);
+    }
+
+    Response::success($responsePayload, $isCompleted ? 'Care task marked completed.' : 'Care task marked incomplete.');
 } catch (\Throwable $e) {
     error_log("[Toggle Care Task Error] " . $e->getMessage());
     Response::serverError('Unable to update task completion.');
