@@ -11,20 +11,24 @@ declare(strict_types=1);
 namespace SmaMove\Services;
 
 require_once dirname(__DIR__) . '/config/database.php';
+require_once dirname(__DIR__) . '/middleware/rate_limiter.php';
 require_once dirname(__DIR__) . '/models/CaregiverRelationship.php';
 require_once dirname(__DIR__) . '/models/PatientInvitation.php';
 require_once dirname(__DIR__) . '/models/CaregiverProfile.php';
 require_once dirname(__DIR__) . '/models/PatientProfile.php';
 require_once dirname(__DIR__) . '/models/Consent.php';
 require_once dirname(__DIR__) . '/models/User.php';
+require_once dirname(__DIR__) . '/models/AuditLog.php';
 
 use SmaMove\Config\Database;
+use SmaMove\Middleware\RateLimiter;
 use SmaMove\Models\CaregiverRelationship;
 use SmaMove\Models\PatientInvitation;
 use SmaMove\Models\CaregiverProfile;
 use SmaMove\Models\PatientProfile;
 use SmaMove\Models\Consent;
 use SmaMove\Models\User;
+use SmaMove\Models\AuditLog;
 use RuntimeException;
 use Exception;
 
@@ -138,13 +142,38 @@ class CaregiverService
             throw new RuntimeException("Caregivers cannot approve their own requests on behalf of patients.", 403);
         }
 
-        $success = CaregiverRelationship::approve($relationshipId, $patientUserId, $permissions);
+        $pdo = Database::getConnection();
+        try {
+            $pdo->beginTransaction();
 
-        if (!$success) {
-            throw new RuntimeException("Unable to approve caregiver request.", 500);
+            $success = CaregiverRelationship::approve($relationshipId, $patientUserId, $permissions);
+
+            if (!$success) {
+                throw new RuntimeException("Unable to approve caregiver request.", 500);
+            }
+
+            AuditLog::recordMandatory(
+                $patientUserId,
+                'caregiver_relationship',
+                $relationshipId,
+                'approve_caregiver_access',
+                json_encode([
+                    'caregiver_user_id' => (int)$rel['caregiver_user_id'],
+                    'permissions' => $permissions
+                ]),
+                RateLimiter::getClientIp(),
+                $pdo
+            );
+
+            $pdo->commit();
+
+            return CaregiverRelationship::findById($relationshipId) ?: [];
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
         }
-
-        return CaregiverRelationship::findById($relationshipId) ?: [];
     }
 
     /**
@@ -158,7 +187,37 @@ class CaregiverService
             throw new RuntimeException("Relationship request not found.", 404);
         }
 
-        return CaregiverRelationship::reject($relationshipId, $patientUserId);
+        $pdo = Database::getConnection();
+        try {
+            $pdo->beginTransaction();
+
+            $success = CaregiverRelationship::reject($relationshipId, $patientUserId);
+
+            if (!$success) {
+                throw new RuntimeException("Unable to reject caregiver request.", 500);
+            }
+
+            AuditLog::recordMandatory(
+                $patientUserId,
+                'caregiver_relationship',
+                $relationshipId,
+                'reject_caregiver_access',
+                json_encode([
+                    'caregiver_user_id' => (int)$rel['caregiver_user_id']
+                ]),
+                RateLimiter::getClientIp(),
+                $pdo
+            );
+
+            $pdo->commit();
+
+            return true;
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -250,6 +309,38 @@ class CaregiverService
             throw new RuntimeException("Unauthorized. You are not a party to this relationship.", 403);
         }
 
-        return CaregiverRelationship::revoke($relationshipId, $userId);
+        $pdo = Database::getConnection();
+        try {
+            $pdo->beginTransaction();
+
+            $success = CaregiverRelationship::revoke($relationshipId, $userId);
+
+            if (!$success) {
+                throw new RuntimeException("Unable to revoke caregiver access.", 500);
+            }
+
+            AuditLog::recordMandatory(
+                $userId,
+                'caregiver_relationship',
+                $relationshipId,
+                'revoke_caregiver_access',
+                json_encode([
+                    'revoked_by_user_id' => $userId,
+                    'patient_user_id' => (int)$rel['patient_user_id'],
+                    'caregiver_user_id' => (int)$rel['caregiver_user_id']
+                ]),
+                RateLimiter::getClientIp(),
+                $pdo
+            );
+
+            $pdo->commit();
+
+            return true;
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 }
