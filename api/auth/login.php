@@ -12,11 +12,13 @@ require_once dirname(dirname(__DIR__)) . '/middleware/cors.php';
 require_once dirname(dirname(__DIR__)) . '/middleware/request_validation.php';
 require_once dirname(dirname(__DIR__)) . '/services/AuthService.php';
 require_once dirname(dirname(__DIR__)) . '/utils/response.php';
+require_once dirname(dirname(__DIR__)) . '/utils/rate_limiter.php';
 
 use SmaMove\Middleware\CorsMiddleware;
 use SmaMove\Middleware\RequestValidator;
 use SmaMove\Services\AuthService;
 use SmaMove\Utils\Response;
+use SmaMove\Utils\RateLimiter;
 
 // Handle CORS
 CorsMiddleware::handle();
@@ -36,7 +38,7 @@ $input = RequestValidator::validate($rules);
 
 try {
     $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? null;
-    $ip = $_SERVER['REMOTE_ADDR'] ?? null;
+    $ip = RateLimiter::getClientIp();
 
     $result = AuthService::login($input['email'], $input['password'], $userAgent, $ip);
     Response::success($result, 'Authentication successful.');

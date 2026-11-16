@@ -21,10 +21,10 @@ class PatientInvitation
     {
         $pdo = Database::getConnection();
 
-        // Custom code or auto-generate SMA-XXXX code
-        $code = !empty($data['invitation_code'])
-            ? strtoupper(trim($data['invitation_code']))
-            : 'SMA-' . strtoupper(bin2hex(random_bytes(2)));
+        // Server-enforced cryptographically secure 64-bit entropy invitation code (2^64 combinations)
+        // Eliminates caller overrides to prevent predictable or low-entropy invitation codes
+        $randomHex = strtoupper(bin2hex(random_bytes(8)));
+        $code = 'SMA-' . substr($randomHex, 0, 4) . '-' . substr($randomHex, 4, 4) . '-' . substr($randomHex, 8, 4) . '-' . substr($randomHex, 12, 4);
 
         $ttlDays = (int)($data['expires_in_days'] ?? 7);
         $expiresAt = date('Y-m-d H:i:s', time() + ($ttlDays * 86400));

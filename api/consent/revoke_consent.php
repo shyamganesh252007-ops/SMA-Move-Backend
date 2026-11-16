@@ -13,12 +13,14 @@ require_once dirname(dirname(__DIR__)) . '/middleware/role_middleware.php';
 require_once dirname(dirname(__DIR__)) . '/middleware/request_validation.php';
 require_once dirname(dirname(__DIR__)) . '/services/PatientService.php';
 require_once dirname(dirname(__DIR__)) . '/utils/response.php';
+require_once dirname(dirname(__DIR__)) . '/utils/rate_limiter.php';
 
 use SmaMove\Middleware\CorsMiddleware;
 use SmaMove\Middleware\RoleMiddleware;
 use SmaMove\Middleware\RequestValidator;
 use SmaMove\Services\PatientService;
 use SmaMove\Utils\Response;
+use SmaMove\Utils\RateLimiter;
 
 CorsMiddleware::handle();
 
@@ -34,7 +36,7 @@ $input = RequestValidator::validate([
     'consent_type' => ['required', 'enum:camera_tracking,caregiver_sharing,clinical_sharing']
 ]);
 
-$ip = $_SERVER['REMOTE_ADDR'] ?? null;
+$ip = RateLimiter::getClientIp();
 
 try {
     $consents = PatientService::updateConsent(
