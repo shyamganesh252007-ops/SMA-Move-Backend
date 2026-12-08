@@ -41,3 +41,4 @@ tests/coverage/
 
 # Temporary server backup files
 .htaccess.backup
+n# Uploadsn/uploads/*n!/uploads/.gitkeep

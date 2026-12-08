@@ -84,12 +84,18 @@ if ($user['role'] === 'caregiver') {
 
 try {
     $tasks = CareTask::findTasksForPatient($patientUserId, $date);
+    $upcoming = CareTask::findUpcomingTasksForPatient($patientUserId, $date, 7);
+    $assistanceRequests = CareTask::findAssistanceRequestsForPatient($patientUserId);
+    $recentActivity = CareTask::getActivityHistory($patientUserId, null, 20);
     $summary = CareTask::getSummaryForDate($patientUserId, $date);
 
     Response::success([
         'date' => $date,
         'summary' => $summary,
-        'tasks' => $tasks
+        'tasks' => $tasks,
+        'upcoming_tasks' => $upcoming,
+        'assistance_requests' => $assistanceRequests,
+        'recent_activity' => $recentActivity
     ], 'Care tasks retrieved successfully.');
 } catch (\Throwable $e) {
     error_log("[Care Tasks Error] " . $e->getMessage());

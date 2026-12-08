@@ -13,9 +13,11 @@ namespace SmaMove\Models;
 
 require_once dirname(__DIR__) . '/config/database.php';
 require_once __DIR__ . '/Consent.php';
+require_once __DIR__ . '/AuditLog.php';
 
 use SmaMove\Config\Database;
 use SmaMove\Models\Consent;
+use SmaMove\Models\AuditLog;
 use PDO;
 use RuntimeException;
 
@@ -33,6 +35,9 @@ class MoveTrackSession
         if (!Consent::isGranted($patientUserId, Consent::TYPE_CAMERA)) {
             throw new RuntimeException("MoveTrack session cannot be initiated without active camera tracking consent.", 403);
         }
+
+        // 2. Automatically expire stale in-progress sessions for this patient (> 2 hours)
+        self::expireStaleSessions($patientUserId);
 
         $pdo = Database::getConnection();
 
@@ -136,7 +141,10 @@ class MoveTrackSession
             }
         }
 
-        $quality = trim($data['tracking_quality_summary'] ?? 'Satisfactory Alignment');
+        $quality = trim($data['tracking_quality_summary'] ?? 'Not assessed');
+        if ($quality === '' || $quality === 'Satisfactory Alignment') {
+            $quality = 'Not assessed';
+        }
         $notes = isset($data['user_notes']) ? trim($data['user_notes']) : null;
 
         $sql = "UPDATE movetrack_sessions 
@@ -248,5 +256,86 @@ class MoveTrackSession
         $row['reps_completed'] = (int)$row['reps_completed'];
 
         return $row;
+    }
+
+    /**
+     * Mark an in-progress session as aborted.
+     */
+    public static function abortSession(string $sessionUuid, int $patientUserId, string $reason = 'cancelled'): array
+    {
+        $pdo = Database::getConnection();
+
+        $existing = self::findByUuid($sessionUuid, $patientUserId);
+        if (!$existing) {
+            throw new RuntimeException("MoveTrack session not found or unauthorized.", 404);
+        }
+
+        if ($existing['session_status'] === 'completed') {
+            throw new RuntimeException("Cannot abort an already completed session.", 400);
+        }
+
+        if ($existing['session_status'] === 'aborted') {
+            $existing['disclaimer'] = self::NON_DIAGNOSTIC_DISCLAIMER;
+            return $existing;
+        }
+
+        $sql = "UPDATE movetrack_sessions 
+                SET end_time = NOW(),
+                    session_status = 'aborted',
+                    tracking_quality_summary = 'Not assessed',
+                    user_notes = :notes
+                WHERE session_uuid = :uuid AND patient_user_id = :puid";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([
+            ':notes' => "Aborted: " . substr(trim($reason), 0, 255),
+            ':uuid' => $sessionUuid,
+            ':puid' => $patientUserId
+        ]);
+
+        AuditLog::record(
+            $patientUserId,
+            'movetrack_session',
+            $existing['id'],
+            'session_aborted',
+            "Session {$sessionUuid} aborted. Reason: {$reason}"
+        );
+
+        $updated = self::findByUuid($sessionUuid, $patientUserId);
+        $updated['disclaimer'] = self::NON_DIAGNOSTIC_DISCLAIMER;
+        return $updated;
+    }
+
+    /**
+     * Reconcile stale in-progress sessions for a patient to 'aborted'.
+     * Default timeout is 2 hours (7200 seconds).
+     */
+    public static function expireStaleSessions(int $patientUserId, int $timeoutSeconds = 7200): int
+    {
+        $pdo = Database::getConnection();
+        $sql = "UPDATE movetrack_sessions
+                SET session_status = 'aborted',
+                    end_time = NOW(),
+                    tracking_quality_summary = 'Not assessed',
+                    user_notes = 'Session expired automatically due to inactivity timeout'
+                WHERE patient_user_id = :puid 
+                  AND session_status = 'in_progress'
+                  AND start_time < (NOW() - INTERVAL :timeout SECOND)";
+        $stmt = $pdo->prepare($sql);
+        $stmt->bindValue(':puid', $patientUserId, PDO::PARAM_INT);
+        $stmt->bindValue(':timeout', $timeoutSeconds, PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->rowCount();
+    }
+
+    /**
+     * Count completed sessions for a patient.
+     */
+    public static function countCompletedByPatient(int $patientUserId): int
+    {
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM movetrack_sessions 
+                               WHERE patient_user_id = :puid AND session_status = 'completed'");
+        $stmt->execute([':puid' => $patientUserId]);
+        return (int)$stmt->fetchColumn();
     }
 }

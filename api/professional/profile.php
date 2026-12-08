@@ -13,12 +13,14 @@ require_once dirname(dirname(__DIR__)) . '/middleware/cors.php';
 require_once dirname(dirname(__DIR__)) . '/middleware/role_middleware.php';
 require_once dirname(dirname(__DIR__)) . '/middleware/request_validation.php';
 require_once dirname(dirname(__DIR__)) . '/models/ProfessionalProfile.php';
+require_once dirname(dirname(__DIR__)) . '/services/ProfessionalService.php';
 require_once dirname(dirname(__DIR__)) . '/utils/response.php';
 
 use SmaMove\Middleware\CorsMiddleware;
 use SmaMove\Middleware\RoleMiddleware;
 use SmaMove\Middleware\RequestValidator;
 use SmaMove\Models\ProfessionalProfile;
+use SmaMove\Services\ProfessionalService;
 use SmaMove\Utils\Response;
 
 CorsMiddleware::handle();
@@ -38,10 +40,12 @@ try {
         Response::success($profile, 'Professional profile retrieved.');
     } else {
         $input = RequestValidator::getJsonBody(false);
-        ProfessionalProfile::submitVerification($profUser['id'], $input);
-        $updated = ProfessionalProfile::findByUserId($profUser['id']);
-        Response::success($updated, 'Professional profile updated successfully.');
+        $result = ProfessionalService::submitVerification((int)$profUser['id'], $input);
+        Response::success($result['profile'] ?? ProfessionalProfile::findByUserId($profUser['id']), 'Professional profile updated successfully.');
     }
+} catch (\RuntimeException $e) {
+    $code = (int)$e->getCode();
+    Response::error($e->getMessage(), ($code >= 400 && $code < 500) ? $code : 422);
 } catch (\Throwable $e) {
     error_log("[Professional Profile Error] " . $e->getMessage());
     Response::serverError('Unable to process professional profile request.');

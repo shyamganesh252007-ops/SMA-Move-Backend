@@ -28,7 +28,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
 $caregiverUser = RoleMiddleware::requireCaregiver();
 
 try {
-    $approvedOnly = !isset($_GET['all']) || $_GET['all'] !== 'true';
+    // If approved_only=true is explicitly requested, filter to approved.
+    // By default, return all caregiver relationships (approved, pending, revoked, suspended)
+    // so the client application accurately displays relationship lifecycle states.
+    $approvedOnly = isset($_GET['approved_only']) && filter_var($_GET['approved_only'], FILTER_VALIDATE_BOOLEAN);
     $patients = CaregiverService::getCaregiverPatients($caregiverUser['id'], $approvedOnly);
 
     Response::success([

@@ -44,6 +44,9 @@ try {
             'can_view_care_plan' => $input['can_view_care_plan'] ?? 1,
             'can_receive_summaries' => $input['can_receive_summaries'] ?? 1,
             'can_edit_assistance' => $input['can_edit_assistance'] ?? 0,
+            'can_view_health_observations' => (int)(!empty($input['can_view_health_observations'])),
+            'can_assist_appointments' => (int)(!empty($input['can_assist_appointments'])),
+            'can_schedule_care_tasks' => (int)(!empty($input['can_schedule_care_tasks'])),
         ];
         $updated = CaregiverService::approveRequest($patientUser['id'], $relationshipId, $permissions);
         Response::success($updated, 'Caregiver access request approved successfully.');

@@ -56,8 +56,8 @@ try {
     } elseif ($user['role'] === 'caregiver') {
         $patientId = (int)$appointment['patient_user_id'];
         $rel = CaregiverRelationship::findByPatientAndCaregiver($patientId, (int)$user['id']);
-        if (!$rel || $rel['access_status'] !== 'approved' || empty($rel['can_receive_summaries'])) {
-            Response::forbidden('Access denied. You are not authorized to view this patient\'s appointments.');
+        if (!$rel || $rel['access_status'] !== 'approved' || empty($rel['can_assist_appointments'])) {
+            Response::forbidden('Access denied. Permission can_assist_appointments is not granted.');
         }
 
         if (!Consent::isGranted($patientId, Consent::TYPE_CAREGIVER)) {

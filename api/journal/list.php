@@ -64,8 +64,9 @@ if ($user['role'] === 'caregiver') {
 
     if (!ProfessionalProfile::isVerified($user['id']) || 
         !PatientProfessionalAccess::isAuthorized($user['id'], $requestedPatientId) || 
+        !PatientProfessionalAccess::hasClinicalNotesAccess($user['id'], $requestedPatientId) ||
         !Consent::isGranted($requestedPatientId, Consent::TYPE_CLINICAL)) {
-        Response::forbidden('Access denied. Verified clinical authorization is required.');
+        Response::forbidden('Access denied. Verified clinical authorization with clinical notes permission is required.');
     }
 
     $patientUserId = $requestedPatientId;

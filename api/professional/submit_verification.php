@@ -32,7 +32,15 @@ $profUser = RoleMiddleware::requireProfessional();
 // Validate input
 $input = RequestValidator::validate([
     'registration_number' => ['required', 'min:3', 'max:100'],
-    'institution_name' => ['required', 'min:2', 'max:200']
+    'institution_name' => ['required', 'min:2', 'max:200'],
+    'profession_category' => ['max:50'],
+    'council_name' => ['max:150'],
+    'state_jurisdiction' => ['max:100'],
+    'hpr_id' => ['max:50'],
+    'nmr_id' => ['max:50'],
+    'specialty' => ['max:150'],
+    'professional_title' => ['max:100'],
+    'qualification' => ['max:255']
 ]);
 
 try {

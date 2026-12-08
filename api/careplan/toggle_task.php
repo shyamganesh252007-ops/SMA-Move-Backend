@@ -16,6 +16,7 @@ require_once dirname(dirname(__DIR__)) . '/middleware/rate_limiter.php';
 require_once dirname(dirname(__DIR__)) . '/middleware/request_validation.php';
 require_once dirname(dirname(__DIR__)) . '/models/CareTask.php';
 require_once dirname(dirname(__DIR__)) . '/models/CaregiverRelationship.php';
+require_once dirname(dirname(__DIR__)) . '/models/Consent.php';
 require_once dirname(dirname(__DIR__)) . '/models/AuditLog.php';
 require_once dirname(dirname(__DIR__)) . '/utils/response.php';
 
@@ -25,6 +26,7 @@ use SmaMove\Middleware\RateLimiter;
 use SmaMove\Middleware\RequestValidator;
 use SmaMove\Models\CareTask;
 use SmaMove\Models\CaregiverRelationship;
+use SmaMove\Models\Consent;
 use SmaMove\Models\AuditLog;
 use SmaMove\Utils\Response;
 
@@ -65,6 +67,10 @@ if ($user['role'] === 'caregiver') {
         Response::forbidden('Access denied. Permission can_edit_assistance is not granted.');
     }
 
+    if (!Consent::isGranted($requestedPatientId, Consent::TYPE_CAREGIVER)) {
+        Response::forbidden('Access denied. Patient has paused or revoked caregiver sharing consent.');
+    }
+
     $patientUserId = $requestedPatientId;
     $prefix = "[Assisted completion by Caregiver #{$user['id']}]";
     $notes = $notes !== null && $notes !== '' ? ($prefix . ' ' . $notes) : $prefix;
@@ -79,7 +85,19 @@ if (!$task) {
 }
 
 try {
-    $success = CareTask::setCompletion($taskId, $patientUserId, $date, $isCompleted, $notes);
+    $actorRole = (string)$user['role'];
+    $newStatus = $isCompleted
+        ? ($actorRole === 'caregiver' ? 'assistance_provided' : 'completed')
+        : 'pending';
+    $success = CareTask::updateOccurrenceStatus(
+        taskId: $taskId,
+        patientUserId: $patientUserId,
+        date: $date,
+        newStatus: $newStatus,
+        actorUserId: (int)$user['id'],
+        actorRole: $actorRole,
+        note: $notes
+    );
 
     if (!$success) {
         Response::serverError('Unable to update task completion status.');

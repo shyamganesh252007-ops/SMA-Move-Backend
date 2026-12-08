@@ -35,9 +35,11 @@ $input = RequestValidator::validate([
 ]);
 
 $relationshipId = (int)$input['relationship_id'];
+$rawBody = RequestValidator::getJsonBody(false);
+$reason = isset($rawBody['reason']) ? trim((string)$rawBody['reason']) : null;
 
 try {
-    CaregiverService::revokeAccess($authUser['id'], $relationshipId);
+    CaregiverService::revokeAccess($authUser['id'], $relationshipId, $reason);
     Response::success(null, 'Caregiver access has been successfully revoked.');
 } catch (\RuntimeException $e) {
     Response::error($e->getMessage(), $e->getCode() ?: 400);

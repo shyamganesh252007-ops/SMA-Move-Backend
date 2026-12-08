@@ -56,6 +56,10 @@ if (array_key_exists('reps_completed', $rawBody)) {
     $rules['reps_completed'] = ['integer', 'min:0', 'max:1000'];
 }
 
+if (array_key_exists('tracking_quality_summary', $rawBody) && $rawBody['tracking_quality_summary'] !== null) {
+    $rules['tracking_quality_summary'] = ['string', 'max:100'];
+}
+
 $input = RequestValidator::validate($rules);
 
 $sessionUuid = (string)$input['session_uuid'];

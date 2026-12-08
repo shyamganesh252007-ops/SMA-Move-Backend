@@ -98,8 +98,14 @@ class AuthService
                 ProfessionalProfile::create($userId, [
                     'professional_title' => $data['professional_title'] ?? null,
                     'qualification' => $data['qualification'] ?? null,
+                    'profession_category' => $data['profession_category'] ?? null,
                     'registration_number' => $data['registration_number'] ?? null,
-                    'institution_name' => $data['institution_name'] ?? null
+                    'council_name' => $data['council_name'] ?? null,
+                    'state_jurisdiction' => $data['state_jurisdiction'] ?? null,
+                    'hpr_id' => $data['hpr_id'] ?? null,
+                    'nmr_id' => $data['nmr_id'] ?? null,
+                    'institution_name' => $data['institution_name'] ?? null,
+                    'specialty' => $data['specialty'] ?? null
                 ]);
             }
 

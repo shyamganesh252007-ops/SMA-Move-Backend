@@ -15,6 +15,7 @@ require_once dirname(__DIR__) . '/models/User.php';
 require_once dirname(__DIR__) . '/models/PatientProfile.php';
 require_once dirname(__DIR__) . '/models/Consent.php';
 require_once dirname(__DIR__) . '/models/PatientProfessionalAccess.php';
+require_once dirname(__DIR__) . '/models/ProfessionalProfile.php';
 require_once dirname(__DIR__) . '/models/CareTask.php';
 require_once dirname(__DIR__) . '/models/Appointment.php';
 require_once dirname(__DIR__) . '/models/WellbeingJournal.php';
@@ -24,6 +25,7 @@ use SmaMove\Models\User;
 use SmaMove\Models\PatientProfile;
 use SmaMove\Models\Consent;
 use SmaMove\Models\PatientProfessionalAccess;
+use SmaMove\Models\ProfessionalProfile;
 use SmaMove\Models\CareTask;
 use SmaMove\Models\Appointment;
 use SmaMove\Models\WellbeingJournal;
@@ -62,11 +64,14 @@ class PatientService
 
     /**
      * Authorize a healthcare professional for clinical access.
+     * Enforces least-privilege defaults (0) for clinical notes and care plan management.
      */
     public static function authorizeProfessional(
         int $patientUserId,
         int $professionalUserId,
-        string $scope = 'Physical Therapy & Respiratory Monitoring'
+        string $scope = 'Physical Therapy & Respiratory Monitoring',
+        bool $clinicalNotesAccess = false,
+        bool $carePlanManageAccess = false
     ): bool {
         $doctor = User::findById($professionalUserId);
 
@@ -74,15 +79,26 @@ class PatientService
             throw new RuntimeException("Target user is not a registered healthcare professional.", 422);
         }
 
-        return PatientProfessionalAccess::authorize($patientUserId, $professionalUserId, $scope);
+        $profile = ProfessionalProfile::findByUserId($professionalUserId);
+        if (!$profile || $profile['verification_status'] !== 'verified') {
+            throw new RuntimeException("Target healthcare professional has not completed credential verification.", 422);
+        }
+
+        return PatientProfessionalAccess::authorize(
+            $patientUserId,
+            $professionalUserId,
+            $scope,
+            $clinicalNotesAccess,
+            $carePlanManageAccess
+        );
     }
 
     /**
      * Revoke clinical access for a healthcare professional.
      */
-    public static function revokeProfessional(int $patientUserId, int $professionalUserId): bool
+    public static function revokeProfessional(int $patientUserId, int $professionalUserId, ?string $reason = null): bool
     {
-        return PatientProfessionalAccess::revoke($patientUserId, $professionalUserId);
+        return PatientProfessionalAccess::revoke($patientUserId, $professionalUserId, $reason);
     }
 
     /**
@@ -165,7 +181,7 @@ class PatientService
             ],
             'movetrack' => [
                 'camera_consent_granted' => $cameraConsent,
-                'total_sessions_completed' => count($movetrackSessions),
+                'total_sessions_completed' => MoveTrackSession::countCompletedByPatient($patientUserId),
                 'latest_session' => $latestMoveTrack
             ]
         ];

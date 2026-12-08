@@ -41,7 +41,7 @@ $reviewerUser = AuthMiddleware::authenticate();
 
 // Validate input
 $input = RequestValidator::validate([
-    'status' => ['required', 'enum:verified,rejected,pending']
+    'status' => ['required', 'enum:verified,rejected,pending,additional_info_required,suspended']
 ]);
 
 $profId = isset($input['professional_user_id']) 
