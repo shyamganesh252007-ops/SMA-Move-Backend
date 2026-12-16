@@ -1,0 +1,19 @@
+name: Security Scan
+
+on:
+  pull_request:
+    branches: [main, phase-8.1-security-hardening, sma-move-fresh]
+  push:
+    branches: [qa/comprehensive-300-test-validation]
+
+jobs:
+  semgrep-and-secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Semgrep SAST
+        uses: semgrep/semgrep-action@v1
+        with:
+          config: p/owasp-top-ten
+        env:
+          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}

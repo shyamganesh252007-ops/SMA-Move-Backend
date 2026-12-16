@@ -1,0 +1,21 @@
+name: Backend API QA
+
+on:
+  pull_request:
+    branches: [main, phase-8.1-security-hardening]
+  push:
+    branches: [qa/comprehensive-300-test-validation]
+
+jobs:
+  php-syntax-and-api-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_mysql, mbstring
+      - name: PHP syntax lint across API, models, services
+        run: find api models services middleware utils -name "*.php" -print0 | xargs -0 -n1 php -l
+      - name: Verify Python API & Load scripts syntax
+        run: python3 -m py_compile qa/api/run_api_suite.py qa/security/run_security_audit.py qa/load/run_load_tests.py
